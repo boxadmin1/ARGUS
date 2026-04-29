@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ARGUS // OCULAR DATA</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --bg:#030a0f; --panel:#070f18; --border:#0d2235;
+  --accent:#00d4ff; --green:#00ff88; --amber:#ffaa00;
+  --red:#ff4455; --text:#8ab8cc; --dim:#508ca4;
+  --font:'Share Tech Mono',monospace; --head:'Orbitron',monospace;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font);}
+
+/* HEADER */
+#hdr{height:38px;display:flex;align-items:center;padding:0 12px;gap:14px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;}
+.logo{font-family:var(--head);font-weight:900;font-size:15px;color:var(--accent);letter-spacing:5px;}
+.htag{font-size:7px;letter-spacing:2px;color:var(--dim);border:1px solid var(--border);padding:2px 6px;}
+#hclock{font-size:10px;color:var(--amber);margin-left:auto;}
+#hstatus{font-size:7px;letter-spacing:2px;padding:3px 9px;border:1px solid var(--red);color:var(--red);animation:blink 1s step-end infinite;}
+#hstatus.on{border-color:var(--green);color:var(--green);animation:none;}
+@keyframes blink{50%{opacity:.2;}}
+
+/* MAIN GRID */
+#grid{display:grid;grid-template-columns:360px 1fr 1fr;grid-template-rows:1fr 170px;gap:3px;padding:3px;height:calc(100vh - 38px);}
+
+/* PANELS */
+.pnl{background:var(--panel);border:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;min-width:0;min-height:0;}
+.ptitle{font-size:7px;letter-spacing:3px;color:var(--dim);padding:5px 9px;border-bottom:1px solid var(--border);flex-shrink:0;display:flex;align-items:center;gap:6px;}
+.pdot{width:4px;height:4px;border-radius:50%;background:var(--accent);flex-shrink:0;animation:pdot 2s ease-in-out infinite;}
+@keyframes pdot{0%,100%{opacity:1;}50%{opacity:.2;}}
+
+/* MAIN CAM — spans both rows */
+#cam-pnl{grid-column:1;grid-row:1/3;}
+#cam-wrap{position:relative;flex:1;overflow:hidden;background:#000;}
+#vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);}
+#ov{position:absolute;inset:0;width:100%;height:100%;}
+.corner{position:absolute;width:13px;height:13px;border-color:var(--accent);border-style:solid;opacity:.8;}
+.corner.tl{top:7px;left:7px;border-width:1.5px 0 0 1.5px;}
+.corner.tr{top:7px;right:7px;border-width:1.5px 1.5px 0 0;}
+.corner.bl{bottom:56px;left:7px;border-width:0 0 1.5px 1.5px;}
+.corner.br{bottom:56px;right:7px;border-width:0 1.5px 1.5px 0;}
+#tape{position:absolute;bottom:0;left:0;right:0;height:54px;background:rgba(3,10,15,.92);border-top:1px solid var(--border);padding:4px 8px;font-size:7px;letter-spacing:.4px;line-height:1.8;z-index:5;overflow:hidden;}
+.tg{color:var(--green);}.ta{color:var(--amber);}.tr{color:var(--red);}.td{color:var(--dim);}
+
+/* EYE PANELS */
+.epnl{grid-row:1;display:flex;flex-direction:column;}
+.ecrop{position:relative;height:155px;flex-shrink:0;background:#000;border-bottom:1px solid var(--border);overflow:hidden;}
+.ecrop canvas{position:absolute;inset:0;width:100%;height:100%;}
+.ecrop-lbl{position:absolute;top:5px;left:7px;font-size:7px;letter-spacing:2px;z-index:10;pointer-events:none;}
+.estats{flex:1;overflow-y:auto;padding:5px 9px;display:flex;flex-direction:column;gap:2px;}
+.sr{display:flex;justify-content:space-between;align-items:center;padding:2px 0;border-bottom:1px solid rgba(13,34,53,.5);}
+.sl{font-size:7px;letter-spacing:1px;color:var(--dim);}
+.sv{font-size:11px;font-family:var(--head);font-weight:700;color:var(--accent);}
+.sv.g{color:var(--green);}.sv.a{color:var(--amber);}.sv.r{color:var(--red);}
+.ebar{width:100%;height:2px;background:var(--border);margin-top:1px;margin-bottom:2px;}
+.ebarf{height:100%;background:var(--accent);transition:width .08s linear;max-width:100%;}
+/* compass widget */
+.cmprow{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(13,34,53,.5);}
+.cmpwrap{width:56px;height:56px;position:relative;flex-shrink:0;border:1px solid var(--border);background:#000;}
+.cmpwrap canvas{position:absolute;inset:0;}
+.cmpstats{flex:1;display:flex;flex-direction:column;gap:2px;}
+
+/* BOTTOM TELEM */
+#telem-pnl{grid-column:2;grid-row:2;}
+.tgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:6px;flex:1;}
+.tc{background:rgba(0,20,40,.7);border:1px solid var(--border);padding:5px 4px;text-align:center;display:flex;flex-direction:column;justify-content:center;}
+.tl2{font-size:6px;letter-spacing:1px;color:var(--dim);margin-bottom:3px;}
+.tv{font-size:13px;font-family:var(--head);font-weight:700;color:var(--accent);}
+
+/* IRIS PANEL */
+#iris-pnl{grid-column:3;grid-row:2;}
+.iriswrap{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:5px;flex:1;min-height:0;}
+.irisbox{position:relative;background:#000;border:1px solid var(--border);overflow:hidden;}
+.irisbox canvas{position:absolute;inset:0;}
+.irisbox .ilbl{position:absolute;top:4px;left:5px;font-size:7px;letter-spacing:2px;z-index:5;}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <div class="logo">ARGUS</div>
+  <div class="htag">OCULAR RECON v5.1</div>
+  <div class="htag">FACEMESH 468-LM</div>
+  <div class="htag" id="fpstag">FPS: --</div>
+  <div id="hclock">--:--:--</div>
+  <div id="hstatus">OFFLINE</div>
+</div>
+
+<div id="grid">
+
+  <div class="pnl" id="cam-pnl">
+    <div class="ptitle"><span class="pdot"></span>PRIMARY FEED // FULL FACE TRACKING</div>
+    <div id="cam-wrap">
+      <video id="vid" autoplay playsinline muted></video>
+      <canvas id="ov"></canvas>
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div id="tape"><span class="td">INITIALIZING...</span></div>
+    </div>
+  </div>
+
+  <div class="pnl epnl" id="lpnl">
+    <div class="ptitle" style="color:var(--green)"><span class="pdot" style="background:var(--green)"></span>LEFT EYE // OPTIC_L ANALYSIS</div>
+    <div class="ecrop" id="lcrop-wrap">
+      <canvas id="lcrop"></canvas>
+      <div class="ecrop-lbl" style="color:var(--green)">L_OPTIC // IRIS_ZOOM</div>
+    </div>
+    <div class="estats">
+      <div class="cmprow">
+        <div class="cmpwrap"><canvas id="gcl"></canvas></div>
+        <div class="cmpstats">
+          <div class="sr"><span class="sl">GAZE H</span><span class="sv" id="lgh">+0.000</span></div>
+          <div class="sr"><span class="sl">GAZE V</span><span class="sv" id="lgv">+0.000</span></div>
+          <div class="sr"><span class="sl">MAGNITUDE</span><span class="sv" id="lgm">0.000</span></div>
+        </div>
+      </div>
+      <div class="sr"><span class="sl">EAR (OPENNESS)</span><span class="sv" id="lear">0.000</span></div>
+      <div class="ebar"><div class="ebarf" id="lebarf" style="width:50%"></div></div>
+      <div class="sr"><span class="sl">STATE</span><span class="sv g" id="lstate">OPEN</span></div>
+      <div class="sr"><span class="sl">IRIS X</span><span class="sv" id="lix">0.0000</span></div>
+      <div class="sr"><span class="sl">IRIS Y</span><span class="sv" id="liy">0.0000</span></div>
+      <div class="sr"><span class="sl">DEPTH (Z)</span><span class="sv" id="liz">0.0000</span></div>
+      <div class="sr"><span class="sl">PUPIL EST</span><span class="sv a" id="lpupil">--</span></div>
+      <div class="sr"><span class="sl">BLINKS</span><span class="sv" id="lblinks">0</span></div>
+    </div>
+  </div>
+
+  <div class="pnl epnl" id="rpnl">
+    <div class="ptitle" style="color:var(--amber)"><span class="pdot" style="background:var(--amber)"></span>RIGHT EYE // OPTIC_R ANALYSIS</div>
+    <div class="ecrop" id="rcrop-wrap">
+      <canvas id="rcrop"></canvas>
+      <div class="ecrop-lbl" style="color:var(--amber)">R_OPTIC // IRIS_ZOOM</div>
+    </div>
+    <div class="estats">
+      <div class="cmprow">
+        <div class="cmpwrap"><canvas id="gcr"></canvas></div>
+        <div class="cmpstats">
+          <div class="sr"><span class="sl">GAZE H</span><span class="sv" id="rgh">+0.000</span></div>
+          <div class="sr"><span class="sl">GAZE V</span><span class="sv" id="rgv">+0.000</span></div>
+          <div class="sr"><span class="sl">MAGNITUDE</span><span class="sv" id="rgm">0.000</span></div>
+        </div>
+      </div>
+      <div class="sr"><span class="sl">EAR (OPENNESS)</span><span class="sv" id="rear">0.000</span></div>
+      <div class="ebar"><div class="ebarf" id="rebarf" style="width:50%"></div></div>
+      <div class="sr"><span class="sl">STATE</span><span class="sv g" id="rstate">OPEN</span></div>
+      <div class="sr"><span class="sl">IRIS X</span><span class="sv" id="rix">0.0000</span></div>
+      <div class="sr"><span class="sl">IRIS Y</span><span class="sv" id="riy">0.0000</span></div>
+      <div class="sr"><span class="sl">DEPTH (Z)</span><span class="sv" id="riz">0.0000</span></div>
+      <div class="sr"><span class="sl">PUPIL EST</span><span class="sv a" id="rpupil">--</span></div>
+      <div class="sr"><span class="sl">BLINKS</span><span class="sv" id="rblinks">0</span></div>
+    </div>
+  </div>
+
+  <div class="pnl" id="telem-pnl">
+    <div class="ptitle"><span class="pdot"></span>SESSION TELEMETRY</div>
+    <div class="tgrid">
+      <div class="tc"><div class="tl2">BLINKS</div><div class="tv" id="tblinks">0</div></div>
+      <div class="tc"><div class="tl2">FPS</div><div class="tv" id="tfps">0</div></div>
+      <div class="tc"><div class="tl2">B/MIN</div><div class="tv" id="tbrate">0</div></div>
+      <div class="tc"><div class="tl2">EAR ASYM</div><div class="tv" id="tasym">0.000</div></div>
+      <div class="tc"><div class="tl2">FOCUS</div><div class="tv" id="tfocus" style="color:var(--green)">--</div></div>
+      <div class="tc"><div class="tl2">GAZE DIV</div><div class="tv" id="tdiv">0.00</div></div>
+      <div class="tc"><div class="tl2">DIST EST</div><div class="tv" id="tdist">--</div></div>
+      <div class="tc"><div class="tl2">SESSION</div><div class="tv" id="tsess">00:00</div></div>
+      <div class="tc"><div class="tl2">LM CONF</div><div class="tv" id="tconf" style="color:var(--dim)">--</div></div>
+      <div class="tc"><div class="tl2">EYE STATE</div><div class="tv" id="teyest" style="color:var(--green)">--</div></div>
+    </div>
+  </div>
+
+  <div class="pnl" id="iris-pnl">
+    <div class="ptitle"><span class="pdot"></span>IRIS POLAR CONTOUR MAP</div>
+    <div class="iriswrap">
+      <div class="irisbox"><canvas id="liris"></canvas><div class="ilbl" style="color:var(--green)">L_IRIS</div></div>
+      <div class="irisbox"><canvas id="riris"></canvas><div class="ilbl" style="color:var(--amber)">R_IRIS</div></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── CLOCK + SESSION ──
+const sess0 = Date.now();
+setInterval(() => {
+  const n = new Date();
+  document.getElementById('hclock').textContent =
+    [n.getHours(), n.getMinutes(), n.getSeconds()].map(x => String(x).padStart(2,'0')).join(':');
+  const s = Math.floor((Date.now() - sess0) / 1000);
+  document.getElementById('tsess').textContent =
+    String(Math.floor(s / 60)).padStart(2,'0') + ':' + String(s % 60).padStart(2,'0');
+}, 500);
+
+// ── ELEMENTS ──
+const vid    = document.getElementById('vid');
+const ov     = document.getElementById('ov');
+const ovCtx  = ov.getContext('2d');
+const lcrop  = document.getElementById('lcrop');
+const lcCtx  = lcrop.getContext('2d');
+const rcrop  = document.getElementById('rcrop');
+const rcCtx  = rcrop.getContext('2d');
+const gclCvs = document.getElementById('gcl');
+const gclCtx = gclCvs.getContext('2d');
+const gcrCvs = document.getElementById('gcr');
+const gcrCtx = gcrCvs.getContext('2d');
+const lirisCvs = document.getElementById('liris');
+const lirisCtx = lirisCvs.getContext('2d');
+const ririsCvs = document.getElementById('riris');
+const ririsCtx = ririsCvs.getContext('2d');
+
+// ── LANDMARK INDICES ──
+const L_EAR_IDX = [362, 385, 387, 263, 373, 380];
+const R_EAR_IDX = [33,  160, 158, 133, 153, 144];
+const L_IRIS_C = 468;
+const R_IRIS_C = 473;
+const L_IRIS_RING = [469, 470, 471, 472];
+const R_IRIS_RING = [474, 475, 476, 477];
+const L_EYE_CONTOUR = [362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398];
+const R_EYE_CONTOUR = [33, 7,  163,144,145,153,154,155,133,173,157,158,159,160,161,246];
+const L_EYE_CORNERS = { left: 362, right: 263, top: 386, bot: 374 };
+const R_EYE_CORNERS = { left: 33,  right: 133, top: 159, bot: 145 };
+const FACE_OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+
+// ── STATE ──
+let blinkL = 0, blinkR = 0;
+let earLSmooth = 0.30, earRSmooth = 0.30;
+const EAR_SMOOTH  = 0.35;
+const BLINK_CLOSE = 0.20;
+const BLINK_OPEN  = 0.24;
+let stateL = 'OPEN', stateR = 'OPEN';
+let fCount = 0, lastFpsT = performance.now(), fps = 0;
+let tapeLines = [], lastTapeT = 0;
+
+// ── HELPERS ──
+function dist2D(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function calcEAR(lms, idx, vW, vH) {
+  const toPx = p => ({x: p.x * vW, y: p.y * vH});
+  const p1 = toPx(lms[idx[0]]), p2 = toPx(lms[idx[1]]), p3 = toPx(lms[idx[2]]);
+  const p4 = toPx(lms[idx[3]]), p5 = toPx(lms[idx[4]]), p6 = toPx(lms[idx[5]]);
+  const v1 = dist2D(p2, p6);
+  const v2 = dist2D(p3, p5);
+  const h  = dist2D(p1, p4);
+  return h < 0.001 ? 0 : (v1 + v2) / (2.0 * h);
+}
+
+function calcGaze(lms, corners, irisC, vW, vH) {
+  const toPx = p => ({x: p.x * vW, y: p.y * vH});
+  const lc = toPx(lms[corners.left]), rc = toPx(lms[corners.right]);
+  const tc = toPx(lms[corners.top]),  bc = toPx(lms[corners.bot]);
+  const ic = toPx(lms[irisC]);
+  const spanH = Math.abs(rc.x - lc.x);
+  const spanV = Math.abs(bc.y - tc.y);
+  const midX  = (lc.x + rc.x) / 2;
+  const midY  = (tc.y + bc.y) / 2;
+  const gH = spanH > 0.001 ? (ic.x - midX) / (spanH / 2) : 0;
+  const gV = spanV > 0.001 ? (ic.y - midY) / (spanV / 2) : 0;
+  return { h: Math.max(-1.5, Math.min(1.5, -gH)), v: Math.max(-1.5, Math.min(1.5, gV)) };
+}
+
+function tape(msg, cls = 'td') {
+  const ts = new Date().toISOString().substr(11, 8);
+  tapeLines.unshift(`<span class="${cls}">[${ts}] ${msg}</span>`);
+  if (tapeLines.length > 5) tapeLines.pop();
+  document.getElementById('tape').innerHTML = tapeLines.join('<br>');
+}
+
+// ── DRAW: MAIN OVERLAY ──
+function drawMain(lms, W, H, vW, vH) {
+  ovCtx.clearRect(0, 0, W, H);
+
+  const scale = Math.max(W / vW, H / vH);
+  const rW = vW * scale;
+  const rH = vH * scale;
+  const oX = (W - rW) / 2;
+  const oY = (H - rH) / 2;
+
+  const toC = p => ({
+    x: ((1 - p.x) * rW) + oX,
+    y: (p.y * rH) + oY
+  });
+
+  ovCtx.strokeStyle = 'rgba(0,212,255,.25)';
+  ovCtx.lineWidth = 0.7;
+  ovCtx.beginPath();
+  FACE_OVAL.forEach((id, i) => {
+    const pt = toC(lms[id]);
+    i === 0 ? ovCtx.moveTo(pt.x, pt.y) : ovCtx.lineTo(pt.x, pt.y);
+  });
+  ovCtx.closePath();
+  ovCtx.stroke();
+
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  FACE_OVAL.forEach(id => {
+    const pt = toC(lms[id]);
+    x0 = Math.min(x0, pt.x); x1 = Math.max(x1, pt.x);
+    y0 = Math.min(y0, pt.y); y1 = Math.max(y1, pt.y);
+  });
+  const pad = 15;
+  const bx = x0 - pad, by = y0 - pad, bw = x1 - x0 + pad * 2, bh = y1 - y0 + pad * 2;
+
+  ovCtx.strokeStyle = 'rgba(0,212,255,.5)';
+  ovCtx.lineWidth = 1;
+  ovCtx.setLineDash([5, 4]);
+  ovCtx.strokeRect(bx, by, bw, bh);
+  ovCtx.setLineDash([]);
+
+  ovCtx.strokeStyle = 'rgba(0,212,255,.9)';
+  ovCtx.lineWidth = 1.5;
+  [[bx, by, 1, 1], [bx+bw, by, -1, 1], [bx, by+bh, 1, -1], [bx+bw, by+bh, -1, -1]].forEach(([cx, cy, sx, sy]) => {
+    ovCtx.beginPath();
+    ovCtx.moveTo(cx + sx*14, cy); ovCtx.lineTo(cx, cy); ovCtx.lineTo(cx, cy + sy*14);
+    ovCtx.stroke();
+  });
+
+  ovCtx.fillStyle = 'rgba(0,212,255,.75)';
+  ovCtx.font = '8px Share Tech Mono';
+  ovCtx.fillText('SUBJECT_01 // FACE_LOCKED', bx + 2, by - 5);
+
+  [[L_EYE_CONTOUR, 'rgba(0,255,136,.7)'], [R_EYE_CONTOUR, 'rgba(255,170,0,.7)']].forEach(([ids, col]) => {
+    ovCtx.strokeStyle = col;
+    ovCtx.lineWidth = 1;
+    ovCtx.beginPath();
+    ids.forEach((id, i) => {
+      const pt = toC(lms[id]);
+      i === 0 ? ovCtx.moveTo(pt.x, pt.y) : ovCtx.lineTo(pt.x, pt.y);
+    });
+    ovCtx.closePath();
+    ovCtx.stroke();
+  });
+
+  [[L_EYE_CORNERS, 'rgba(0,255,136,.5)'], [R_EYE_CORNERS, 'rgba(255,170,0,.5)']].forEach(([corners, col]) => {
+    const l = toC(lms[corners.left]), r = toC(lms[corners.right]);
+    const t = toC(lms[corners.top]),  b = toC(lms[corners.bot]);
+    const ep = 8;
+    const ex = Math.min(l.x, r.x) - ep;
+    const ey = Math.min(t.y, b.y) - ep;
+    const ew = Math.abs(r.x - l.x) + ep*2;
+    const eh = Math.abs(b.y - t.y) + ep*2;
+   
+    ovCtx.strokeStyle = col;
+    ovCtx.lineWidth = 0.8;
+    ovCtx.setLineDash([3,3]);
+    ovCtx.strokeRect(ex, ey, ew, eh);
+    ovCtx.setLineDash([]);
+  });
+
+  [[L_IRIS_C, L_IRIS_RING, '#00ff88'], [R_IRIS_C, R_IRIS_RING, '#ffaa00']].forEach(([cid, ring, col]) => {
+    const cPt = toC(lms[cid]);
+
+    ovCtx.strokeStyle = col;
+    ovCtx.lineWidth = 1.2;
+    ovCtx.globalAlpha = 0.85;
+    ovCtx.beginPath();
+    ring.forEach((id, i) => {
+      const pt = toC(lms[id]);
+      i === 0 ? ovCtx.moveTo(pt.x, pt.y) : ovCtx.lineTo(pt.x, pt.y);
+    });
+    ovCtx.closePath();
+    ovCtx.stroke();
+
+    ovCtx.globalAlpha = 0.8;
+    ovCtx.beginPath(); ovCtx.arc(cPt.x, cPt.y, 13, 0, Math.PI*2); ovCtx.stroke();
+    ovCtx.globalAlpha = 0.4;
+    ovCtx.beginPath();
+    ovCtx.moveTo(cPt.x-18, cPt.y); ovCtx.lineTo(cPt.x+18, cPt.y);
+    ovCtx.moveTo(cPt.x, cPt.y-18); ovCtx.lineTo(cPt.x, cPt.y+18);
+    ovCtx.stroke();
+
+    ovCtx.globalAlpha = 1;
+    ovCtx.fillStyle = col;
+    ovCtx.beginPath(); ovCtx.arc(cPt.x, cPt.y, 2.5, 0, Math.PI*2); ovCtx.fill();
+  });
+
+  [1, 10, 152, 234, 454].forEach(id => {
+    const pt = toC(lms[id]);
+    ovCtx.fillStyle = 'rgba(0,212,255,.35)';
+    ovCtx.beginPath(); ovCtx.arc(pt.x, pt.y, 1.5, 0, Math.PI*2); ovCtx.fill();
+  });
+}
+
+// ── DRAW: EYE CROP ──
+function drawEyeCrop(lms, irisC, irisRing, eyeContour, eyeCorners, cropCanvas, cropCtx, col, vW, vH) {
+  const cW = cropCanvas.parentElement.clientWidth;
+  const cH = cropCanvas.parentElement.clientHeight;
+  cropCanvas.width  = cW;
+  cropCanvas.height = cH;
+
+  const ic = lms[irisC];
+  const lcPt = lms[eyeCorners.left], rcPt = lms[eyeCorners.right];
+  const eyeSpanX = Math.abs(rcPt.x - lcPt.x) * vW;
+  const cropW_vid = Math.max(eyeSpanX * 3.0, 90);
+  const cropH_vid = cropW_vid * (cH / cW);
+  const rawX = ic.x * vW - cropW_vid / 2;
+  const rawY = ic.y * vH - cropH_vid / 2;
+
+  cropCtx.clearRect(0, 0, cW, cH);
+
+  cropCtx.save();
+  cropCtx.translate(cW, 0);
+  cropCtx.scale(-1, 1);
+  cropCtx.drawImage(vid, rawX, rawY, cropW_vid, cropH_vid, 0, 0, cW, cH);
+  cropCtx.restore();
+
+  const toC = (p) => ({
+    x: (1 - (p.x * vW - rawX) / cropW_vid) * cW,
+    y: ((p.y * vH - rawY) / cropH_vid) * cH
+  });
+
+  cropCtx.strokeStyle = 'rgba(0,212,255,.1)';
+  cropCtx.lineWidth = 0.5;
+  for (let x = 0; x < cW; x += cW / 8) { cropCtx.beginPath(); cropCtx.moveTo(x, 0); cropCtx.lineTo(x, cH); cropCtx.stroke(); }
+  for (let y = 0; y < cH; y += cH / 4) { cropCtx.beginPath(); cropCtx.moveTo(0, y); cropCtx.lineTo(cW, y); cropCtx.stroke(); }
+
+  cropCtx.strokeStyle = col;
+  cropCtx.lineWidth = 1;
+  cropCtx.globalAlpha = 0.45;
+  cropCtx.beginPath();
+  eyeContour.forEach((id, i) => {
+    const pt = toC(lms[id]);
+    i === 0 ? cropCtx.moveTo(pt.x, pt.y) : cropCtx.lineTo(pt.x, pt.y);
+  });
+  cropCtx.closePath();
+  cropCtx.stroke();
+
+  cropCtx.strokeStyle = col;
+  cropCtx.lineWidth = 1.5;
+  cropCtx.globalAlpha = 0.9;
+  cropCtx.beginPath();
+  irisRing.forEach((id, i) => {
+    const pt = toC(lms[id]);
+    i === 0 ? cropCtx.moveTo(pt.x, pt.y) : cropCtx.lineTo(pt.x, pt.y);
+  });
+  cropCtx.closePath();
+  cropCtx.stroke();
+
+  const icPx = toC(ic);
+  cropCtx.strokeStyle = col;
+  cropCtx.lineWidth = 0.5;
+  cropCtx.globalAlpha = 0.3;
+  irisRing.forEach(id => {
+    const pt = toC(lms[id]);
+    cropCtx.beginPath(); cropCtx.moveTo(icPx.x, icPx.y); cropCtx.lineTo(pt.x, pt.y); cropCtx.stroke();
+  });
+
+  cropCtx.globalAlpha = 0.85;
+  cropCtx.strokeStyle = col;
+  cropCtx.lineWidth = 1;
+  cropCtx.beginPath(); cropCtx.arc(icPx.x, icPx.y, 13, 0, Math.PI*2); cropCtx.stroke();
+  cropCtx.globalAlpha = 0.4;
+  cropCtx.beginPath();
+  cropCtx.moveTo(icPx.x - 18, icPx.y); cropCtx.lineTo(icPx.x + 18, icPx.y);
+  cropCtx.moveTo(icPx.x, icPx.y - 18); cropCtx.lineTo(icPx.x, icPx.y + 18);
+  cropCtx.stroke();
+
+  cropCtx.globalAlpha = 1;
+  cropCtx.fillStyle = col;
+  cropCtx.beginPath(); cropCtx.arc(icPx.x, icPx.y, 3, 0, Math.PI*2); cropCtx.fill();
+}
+
+// ── DRAW: GAZE COMPASS ──
+function drawCompass(canvas, ctx2, h, v, col) {
+  const W = canvas.parentElement.clientWidth;
+  const H = canvas.parentElement.clientHeight;
+  canvas.width = W; canvas.height = H;
+  const cx = W/2, cy = H/2, r = Math.min(cx, cy) - 3;
+  ctx2.clearRect(0, 0, W, H);
+
+  ctx2.strokeStyle = 'rgba(13,34,53,.8)';
+  ctx2.lineWidth = 0.5;
+  ctx2.beginPath();
+  ctx2.moveTo(cx, 0); ctx2.lineTo(cx, H);
+  ctx2.moveTo(0, cy); ctx2.lineTo(W, cy);
+  ctx2.stroke();
+
+  ctx2.strokeStyle = col.replace('1)', '0.3)');
+  ctx2.lineWidth = 0.8;
+  ctx2.beginPath(); ctx2.arc(cx, cy, r, 0, Math.PI*2); ctx2.stroke();
+
+  ctx2.strokeStyle = col.replace('1)', '0.12)');
+  ctx2.beginPath(); ctx2.arc(cx, cy, r*0.35, 0, Math.PI*2); ctx2.stroke();
+
+  const ch = Math.max(-1, Math.min(1, h));
+  const cv = Math.max(-1, Math.min(1, v));
+  const gx = cx + ch * r * 0.85;
+  const gy = cy + cv * r * 0.85;
+
+  ctx2.strokeStyle = col.replace('1)', '0.5)');
+  ctx2.lineWidth = 1;
+  ctx2.beginPath(); ctx2.moveTo(cx, cy); ctx2.lineTo(gx, gy); ctx2.stroke();
+
+  ctx2.fillStyle = col;
+  ctx2.beginPath(); ctx2.arc(gx, gy, 4, 0, Math.PI*2); ctx2.fill();
+
+  ctx2.fillStyle = col.replace('1)', '0.35)');
+  ctx2.beginPath(); ctx2.arc(cx, cy, 2, 0, Math.PI*2); ctx2.fill();
+}
+
+// ── DRAW: IRIS MAP ──
+function drawIrisMap(lms, irisC, ring, canvas, ctx2, col) {
+  const W = canvas.parentElement.clientWidth;
+  const H = canvas.parentElement.clientHeight;
+  canvas.width = W; canvas.height = H;
+  const cx = W/2, cy = H/2, R = Math.min(W, H) * 0.36;
+  ctx2.clearRect(0, 0, W, H);
+
+  ctx2.strokeStyle = 'rgba(13,34,53,.6)';
+  ctx2.lineWidth = 0.5;
+  for (let x = 0; x < W; x += 18) { ctx2.beginPath(); ctx2.moveTo(x, 0); ctx2.lineTo(x, H); ctx2.stroke(); }
+  for (let y = 0; y < H; y += 18) { ctx2.beginPath(); ctx2.moveTo(0, y); ctx2.lineTo(W, y); ctx2.stroke(); }
+
+  if (!lms) return;
+  const center = lms[irisC];
+
+  let maxR = 0;
+  ring.forEach(id => { maxR = Math.max(maxR, dist2D(lms[id], center)); });
+  const sc = maxR > 0.0001 ? R / maxR : 1;
+
+  for (let i = 1; i <= 7; i++) {
+    ctx2.strokeStyle = col.replace('1)', `${0.03 + i*0.028})`);
+    ctx2.lineWidth = 0.6;
+    ctx2.beginPath(); ctx2.arc(cx, cy, i * R / 7, 0, Math.PI*2); ctx2.stroke();
+  }
+
+  ctx2.strokeStyle = col.replace('1)', '.2)');
+  ctx2.lineWidth = 0.6;
+  ring.forEach(id => {
+    const dx = (lms[id].x - center.x) * sc;
+    const dy = (lms[id].y - center.y) * sc;
+    ctx2.beginPath(); ctx2.moveTo(cx, cy); ctx2.lineTo(cx + dx, cy + dy); ctx2.stroke();
+  });
+
+  ctx2.strokeStyle = col;
+  ctx2.lineWidth = 1.5;
+  ctx2.beginPath();
+  ring.forEach((id, i) => {
+    const dx = (lms[id].x - center.x) * sc;
+    const dy = (lms[id].y - center.y) * sc;
+    i === 0 ? ctx2.moveTo(cx+dx, cy+dy) : ctx2.lineTo(cx+dx, cy+dy);
+  });
+  ctx2.closePath(); ctx2.stroke();
+
+  ctx2.fillStyle = col.replace('1)', '.07)');
+  ctx2.fill();
+
+  ctx2.fillStyle = col;
+  ring.forEach(id => {
+    const dx = (lms[id].x - center.x) * sc;
+    const dy = (lms[id].y - center.y) * sc;
+    ctx2.beginPath(); ctx2.arc(cx+dx, cy+dy, 2.5, 0, Math.PI*2); ctx2.fill();
+  });
+
+  ctx2.fillStyle = '#000';
+  ctx2.beginPath(); ctx2.arc(cx, cy, R * 0.22, 0, Math.PI*2); ctx2.fill();
+  ctx2.fillStyle = col;
+  ctx2.beginPath(); ctx2.arc(cx, cy, 2, 0, Math.PI*2); ctx2.fill();
+
+  ctx2.strokeStyle = col.replace('1)', '.3)');
+  ctx2.setLineDash([2, 3]);
+  ctx2.beginPath();
+  ctx2.moveTo(cx - R*1.05, cy); ctx2.lineTo(cx + R*1.05, cy);
+  ctx2.moveTo(cx, cy - R*1.05); ctx2.lineTo(cx, cy + R*1.05);
+  ctx2.stroke(); ctx2.setLineDash([]);
+
+  ctx2.fillStyle = col.replace('1)', '.55)');
+  ctx2.font = '7px Share Tech Mono';
+  ctx2.fillText('R=' + (maxR * 1000).toFixed(1) + 'mU', 3, H - 9);
+  ctx2.fillText('Z=' + (center.z * 100).toFixed(2), W * 0.52, H - 9);
+}
+
+// ── MEDIAPIPE SETUP ──
+const faceMesh = new FaceMesh({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+faceMesh.setOptions({
+  maxNumFaces: 1,
+  refineLandmarks: true,
+  minDetectionConfidence: 0.6,
+  minTrackingConfidence: 0.6
+});
+
+faceMesh.onResults(onResults);
+
+function onResults(results) {
+  const camWrap = document.getElementById('cam-wrap');
+  const W = camWrap.clientWidth;
+  const H = camWrap.clientHeight;
+  if (ov.width !== W || ov.height !== H) { ov.width = W; ov.height = H; }
+
+  const vW = vid.videoWidth || 1280;
+  const vH = vid.videoHeight || 720;
+
+  fCount++;
+  const now = performance.now();
+  if (now - lastFpsT > 600) {
+    fps = Math.round(fCount * 1000 / (now - lastFpsT));
+    document.getElementById('tfps').textContent = fps;
+    document.getElementById('fpstag').textContent = 'FPS: ' + fps;
+    fCount = 0; lastFpsT = now;
+  }
+
+  const hasFace = results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0;
+  const statusEl = document.getElementById('hstatus');
+  statusEl.textContent = hasFace ? 'TRACKING' : 'OFFLINE';
+  statusEl.className   = hasFace ? 'on' : '';
+
+  ovCtx.clearRect(0, 0, W, H);
+
+  if (!hasFace) {
+    if (Date.now() - lastTapeT > 1500) {
+      lastTapeT = Date.now();
+      tape('SIGNAL LOST // SEARCHING FOR SUBJECT', 'tr');
+    }
+    return;
+  }
+
+  const lms = results.multiFaceLandmarks[0];
+
+  const rawEAR_L = calcEAR(lms, L_EAR_IDX, vW, vH);
+  const rawEAR_R = calcEAR(lms, R_EAR_IDX, vW, vH);
+  earLSmooth = EAR_SMOOTH * rawEAR_L + (1 - EAR_SMOOTH) * earLSmooth;
+  earRSmooth = EAR_SMOOTH * rawEAR_R + (1 - EAR_SMOOTH) * earRSmooth;
+
+  if (stateL === 'OPEN'   && earLSmooth < BLINK_CLOSE) { stateL = 'CLOSED'; blinkL++; tape('BLINK_L #' + blinkL, 'tg'); }
+  if (stateL === 'CLOSED' && earLSmooth > BLINK_OPEN)  { stateL = 'OPEN'; }
+  if (stateR === 'OPEN'   && earRSmooth < BLINK_CLOSE) { stateR = 'CLOSED'; blinkR++; tape('BLINK_R #' + blinkR, 'ta'); }
+  if (stateR === 'CLOSED' && earRSmooth > BLINK_OPEN)  { stateR = 'OPEN'; }
+
+  const gL = calcGaze(lms, L_EYE_CORNERS, L_IRIS_C, vW, vH);
+  const gR = calcGaze(lms, R_EYE_CORNERS, R_IRIS_C, vW, vH);
+
+  drawMain(lms, W, H, vW, vH);
+  drawEyeCrop(lms, L_IRIS_C, L_IRIS_RING, L_EYE_CONTOUR, L_EYE_CORNERS, lcrop, lcCtx, 'rgba(0,255,136,1)', vW, vH);
+  drawEyeCrop(lms, R_IRIS_C, R_IRIS_RING, R_EYE_CONTOUR, R_EYE_CORNERS, rcrop, rcCtx, 'rgba(255,170,0,1)', vW, vH);
+  drawCompass(gclCvs, gclCtx, gL.h, gL.v, 'rgba(0,255,136,1)');
+  drawCompass(gcrCvs, gcrCtx, gR.h, gR.v, 'rgba(255,170,0,1)');
+  drawIrisMap(lms, L_IRIS_C, L_IRIS_RING, lirisCvs, lirisCtx, 'rgba(0,255,136,1)');
+  drawIrisMap(lms, R_IRIS_C, R_IRIS_RING, ririsCvs, ririsCtx, 'rgba(255,170,0,1)');
+
+  const $ = id => document.getElementById(id);
+
+  const lEarPct = Math.min(100, Math.max(0, (earLSmooth - 0.15) / 0.15 * 100));
+  const rEarPct = Math.min(100, Math.max(0, (earRSmooth - 0.15) / 0.15 * 100));
+  $('lear').textContent = earLSmooth.toFixed(3);
+  $('rear').textContent = earRSmooth.toFixed(3);
+  $('lebarf').style.width = lEarPct + '%';
+  $('lebarf').style.background = stateL === 'CLOSED' ? 'var(--red)' : 'var(--green)';
+  $('rebarf').style.width = rEarPct + '%';
+  $('rebarf').style.background = stateR === 'CLOSED' ? 'var(--red)' : 'var(--green)';
+
+  $('lstate').textContent = stateL;
+  $('lstate').className   = 'sv ' + (stateL === 'OPEN' ? 'g' : 'r');
+  $('rstate').textContent = stateR;
+  $('rstate').className   = 'sv ' + (stateR === 'OPEN' ? 'g' : 'r');
+
+  $('lgh').textContent = (gL.h >= 0 ? '+' : '') + gL.h.toFixed(3);
+  $('lgv').textContent = (gL.v >= 0 ? '+' : '') + gL.v.toFixed(3);
+  $('lgm').textContent = Math.hypot(gL.h, gL.v).toFixed(3);
+  $('rgh').textContent = (gR.h >= 0 ? '+' : '') + gR.h.toFixed(3);
+  $('rgv').textContent = (gR.v >= 0 ? '+' : '') + gR.v.toFixed(3);
+  $('rgm').textContent = Math.hypot(gR.h, gR.v).toFixed(3);
+
+  const lic = lms[L_IRIS_C], ric = lms[R_IRIS_C];
+  $('lix').textContent = lic.x.toFixed(4);
+  $('liy').textContent = lic.y.toFixed(4);
+  $('liz').textContent = lic.z.toFixed(4);
+  $('rix').textContent = ric.x.toFixed(4);
+  $('riy').textContent = ric.y.toFixed(4);
+  $('riz').textContent = ric.z.toFixed(4);
+
+  $('lpupil').textContent = (3.5 + earLSmooth * 8).toFixed(1) + 'mm est';
+  $('rpupil').textContent = (3.5 + earRSmooth * 8).toFixed(1) + 'mm est';
+  $('lblinks').textContent = blinkL;
+  $('rblinks').textContent = blinkR;
+
+  const totalBlinks = blinkL + blinkR;
+  $('tblinks').textContent = totalBlinks;
+  const elapsedMin = (Date.now() - sess0) / 60000;
+  $('tbrate').textContent  = elapsedMin > 0.05 ? (totalBlinks / elapsedMin).toFixed(0) : '0';
+
+  const asym = Math.abs(earLSmooth - earRSmooth);
+  $('tasym').textContent  = asym.toFixed(3);
+  $('tasym').style.color  = asym > 0.05 ? 'var(--red)' : 'var(--accent)';
+
+  const avgGH = (gL.h + gR.h) / 2, avgGV = (gL.v + gR.v) / 2;
+  const mag   = Math.hypot(avgGH, avgGV);
+  const fe    = $('tfocus');
+  if      (mag < 0.18) { fe.textContent = 'HIGH';   fe.style.color = 'var(--green)'; }
+  else if (mag < 0.45) { fe.textContent = 'MED';    fe.style.color = 'var(--amber)'; }
+  else                 { fe.textContent = 'LOW';     fe.style.color = 'var(--red)';   }
+
+  const div = Math.hypot(gL.h - gR.h, gL.v - gR.v);
+  $('tdiv').textContent  = div.toFixed(3);
+
+  const interEye = dist2D(lic, ric);
+  const distCm   = interEye > 0.001 ? (0.065 / interEye * 100).toFixed(0) : '--';
+  $('tdist').textContent = distCm + 'cm';
+
+  $('tconf').textContent = lms.length + ' pts';
+  $('tconf').style.color = 'var(--green)';
+
+  const es = $('teyest');
+  if (stateL === 'OPEN' && stateR === 'OPEN')       { es.textContent = 'NORMAL'; es.style.color = 'var(--green)'; }
+  else if (stateL === 'CLOSED' && stateR === 'CLOSED') { es.textContent = 'BLINK';  es.style.color = 'var(--amber)'; }
+  else                                               { es.textContent = 'ASYMM';  es.style.color = 'var(--red)';   }
+
+  if (Date.now() - lastTapeT > 900) {
+    lastTapeT = Date.now();
+    const msgs = [
+      `EAR L=${earLSmooth.toFixed(3)} R=${earRSmooth.toFixed(3)} ASYM=${asym.toFixed(3)}`,
+      `GAZE L=[${gL.h.toFixed(2)},${gL.v.toFixed(2)}] R=[${gR.h.toFixed(2)},${gR.v.toFixed(2)}]`,
+      `IRIS_L=(${lic.x.toFixed(3)},${lic.y.toFixed(3)}) Z=${lic.z.toFixed(3)}`,
+      `BLINKS L=${blinkL} R=${blinkR} RATE=${$('tbrate').textContent}/min FPS=${fps}`,
+      `FOCUS=${fe.textContent} DIV=${div.toFixed(3)} DIST=${distCm}cm`,
+    ];
+    tape(msgs[Math.floor(Math.random() * msgs.length)], 'tg');
+  }
+}
+
+const camera = new Camera(vid, {
+  onFrame: async () => { await faceMesh.send({ image: vid }); },
+  width: 1280, height: 720
+});
+
+camera.start()
+  .then(() => {
+    tape('CAMERA UPLINK ESTABLISHED', 'tg');
+    tape('MEDIAPIPE FACEMESH 468-LM ARMED', 'tg');
+  })
+  .catch(e => { tape('ERROR: ' + e.message, 'tr'); });
+</script>
+</body>
+</html>

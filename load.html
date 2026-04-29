@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARGUS // STARTER</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #030a0f;
+            --accent: #00d4ff;
+            --green: #00ff88;
+            --red: #ff4455;
+            --dim: #3a6b7e; /* Updated for better legibility */
+            --font: 'Share Tech Mono', monospace;
+            --head: 'Orbitron', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; cursor: wait; }
+
+        body {
+            background: var(--bg);
+            color: var(--accent);
+            font-family: var(--font);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            text-transform: uppercase;
+        }
+
+        /* Scanline Overlay - Slightly lightened */
+        body::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.05) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02));
+            z-index: 10;
+            background-size: 100% 3px, 2px 100%;
+            pointer-events: none;
+        }
+
+        .loader-wrap {
+            position: relative;
+            width: 180px;
+            height: 180px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 50px;
+        }
+
+        .ring {
+            position: absolute;
+            border: 1px solid rgba(58, 107, 126, 0.3); /* Using new dim color */
+            border-radius: 50%;
+            animation: spin var(--d) linear infinite;
+        }
+
+        .ring.outer { width: 180px; height: 180px; border-top: 3px solid var(--accent); --d: 2s; }
+        .ring.mid { width: 140px; height: 140px; border-right: 2px solid var(--green); --d: 1.5s; animation-direction: reverse; }
+        .ring.inner { width: 40px; height: 40px; border: 1px dashed var(--dim); --d: 4s; }
+
+        .core {
+            width: 12px;
+            height: 12px;
+            background: var(--green);
+            border-radius: 50%;
+            box-shadow: 0 0 15px var(--green);
+            animation: pulse 1s ease-in-out infinite;
+        }
+
+        .title {
+            font-family: var(--head);
+            font-size: 28px;
+            letter-spacing: 12px;
+            color: #fff;
+            text-shadow: 0 0 15px var(--accent);
+            margin-bottom: 5px;
+        }
+
+        .subtitle {
+            font-size: 9px;
+            letter-spacing: 4px;
+            color: var(--dim);
+            margin-bottom: 30px;
+        }
+
+        .status-box {
+            width: 450px;
+            height: 90px;
+            background: rgba(0, 20, 40, 0.4);
+            border-left: 2px solid var(--accent);
+            padding: 10px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .log-line {
+            font-size: 11px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .log-line .ts { color: var(--dim); font-size: 10px; font-weight: bold; }
+        .log-line .msg { color: var(--green); letter-spacing: 1px; }
+
+        .progress-frame {
+            width: 450px;
+            height: 2px;
+            background: rgba(58, 107, 126, 0.2);
+            margin-top: 10px;
+            position: relative;
+        }
+
+        #bar {
+            width: 0%;
+            height: 100%;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            transition: width 0.3s cubic-bezier(0.1, 0.5, 0.5, 1);
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.8); } }
+
+        .glitch { position: relative; }
+        .glitch::after {
+            content: "ARGUS";
+            position: absolute;
+            left: 2px; text-shadow: -1px 0 var(--red);
+            top: 0; overflow: hidden; clip: rect(0,900px,0,0);
+            animation: glitch-anim 2s infinite linear alternate-reverse;
+        }
+
+        @keyframes glitch-anim {
+            0% { clip: rect(10px, 9999px, 50px, 0); }
+            20% { clip: rect(30px, 9999px, 20px, 0); }
+            100% { clip: rect(40px, 9999px, 80px, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="loader-wrap">
+        <div class="ring outer"></div>
+        <div class="ring mid"></div>
+        <div class="ring inner"></div>
+        <div class="core"></div>
+    </div>
+
+    <div class="title glitch">ARGUS</div>
+    <div class="subtitle">OCULAR_DATA // V5.1</div>
+    
+    <div class="status-box">
+        <div class="log-line" id="log-a">
+            <span class="ts">[0.00]</span>
+            <span class="msg">INITIALIZING SYSTEM...</span>
+        </div>
+        <div class="log-line" id="log-b"></div>
+    </div>
+
+    <div class="progress-frame">
+        <div id="bar"></div>
+    </div>
+
+    <script>
+        const logs = [
+            { t: "[0.12]", m: "LOAD_FACEMESH_MODULE... OK" },
+            { t: "[0.45]", m: "MOUNTING_CAMERA_UPLINK... OK" },
+            { t: "[1.02]", m: "CALIBRATING_IRIS_MAPPING... OK" },
+            { t: "[1.67]", m: "DECRYPTING_BIO_STREAM... OK" },
+            { t: "[2.10]", m: "STARTING_LOCAL_SYSTEMS... OK" },
+            { t: "[2.89]", m: "ESTABLISHING_SECURE_SYSTEM... OK" },
+            { t: "[3.20]", m: "HANDSHAKE_COMPLETE." }
+        ];
+
+        const logA = document.getElementById('log-a');
+        const logB = document.getElementById('log-b');
+        const bar = document.getElementById('bar');
+        
+        let i = 0;
+
+        function runInit() {
+            if (i < logs.length) {
+                logA.innerHTML = logB.innerHTML;
+                logB.innerHTML = `<span class="ts">${logs[i].t}</span><span class="msg">${logs[i].m}</span>`;
+                
+                const progress = ((i + 1) / logs.length) * 100;
+                bar.style.width = progress + '%';
+
+                i++;
+                setTimeout(runInit, 300 + Math.random() * 500);
+            } else {
+                setTimeout(() => {
+                    window.location.href = 'main.html';
+                }, 1000);
+            }
+        }
+
+        window.onload = () => {
+            setTimeout(runInit, 800);
+        };
+    </script>
+</body>
+</html>

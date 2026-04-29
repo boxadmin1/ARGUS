@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>ARGUS // START_INTERFACE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #030a0f;
+            --text: #8ab8cc;
+            --accent: #00ff88; /* Unified Green Accent */
+            --dim: #3a6b7e;
+            --panel: #070f18;
+            --red: #ff4455;
+        }
+        * { box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Share Tech Mono', monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .welcome-card {
+            width: 100%;
+            max-width: 650px;
+            background: var(--panel);
+            border: 1px solid var(--dim);
+            padding: 40px;
+            position: relative;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+        }
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            color: #fff;
+            letter-spacing: 6px;
+            margin: 0 0 10px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .version { font-size: 10px; color: var(--dim); letter-spacing: 2px; }
+        
+        .description {
+            border-top: 1px solid var(--dim);
+            padding-top: 20px;
+            line-height: 1.6;
+            font-size: 14px;
+        }
+
+        /* System Status Table */
+        .status-table {
+            margin: 25px 0;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid rgba(58, 107, 126, 0.2);
+            padding: 20px;
+        }
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 12px;
+            letter-spacing: 1px;
+        }
+        .status-label { color: var(--dim); }
+        .status-value { color: #fff; }
+        .status-value.active { color: var(--accent); font-weight: bold; }
+        .status-value.error { color: var(--red); }
+
+        .recommendation {
+            font-size: 11px;
+            color: var(--dim);
+            margin-bottom: 25px;
+            padding-left: 10px;
+            border-left: 2px solid var(--accent);
+        }
+
+        .btn-launch {
+            width: 100%;
+            padding: 22px;
+            background: transparent;
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;
+            letter-spacing: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-launch:hover:not(:disabled) {
+            background: var(--accent);
+            color: var(--bg);
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+        }
+        .btn-launch:disabled {
+            border-color: var(--dim);
+            color: var(--dim);
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .disclaimer {
+            margin-top: 30px;
+            font-size: 10px;
+            color: var(--dim);
+            border-top: 1px dashed rgba(58, 107, 126, 0.3);
+            padding-top: 15px;
+            line-height: 1.4;
+            text-align: justify;
+        }
+    </style>
+</head>
+<body>
+
+<div class="welcome-card">
+    <h1>ARGUS <span class="version">V5.1.0</span></h1>
+    
+    <div class="description">
+        <p>This interface utilizes <strong>MediaPipe Facemesh</strong> for real-time biometric visualization. For optimal tracking performance, ensure you are using a high-quality webcam in a well-lit environment.</p>
+    </div>
+
+    <div class="status-table">
+        <div class="status-row">
+            <span class="status-label">WEBGL ACCELERATION</span>
+            <span id="webgl-stat" class="status-value">CHECKING...</span>
+        </div>
+        <div class="status-row">
+            <span class="status-label">OPTICAL SENSOR (WEBCAM)</span>
+            <span id="cam-stat" class="status-value">PENDING PERMISSION...</span>
+        </div>
+        <div class="status-row">
+            <span class="status-label">BROWSER ENGINE</span>
+            <span class="status-value">WEBKIT / BLINK</span>
+        </div>
+    </div>
+
+    <div class="recommendation">
+        BEST EXPERIENCED ON <strong>DESKTOP</strong> WITH <strong>1080P SENSOR</strong>
+    </div>
+
+    <button id="startBtn" class="btn-launch" disabled>INITIALIZE SYSTEM</button>
+
+    <div class="disclaimer">
+        <strong>DISCLAIMER:</strong> This software is a functional demonstration intended for <strong>show and entertainment purposes.</strong> While face tracking is active, some telemetry data may be simulated or inaccurate. This is not a professional diagnostic tool. Data accuracy depends entirely on user hardware and lighting.
+    </div>
+</div>
+
+<script>
+    const webglStat = document.getElementById('webgl-stat');
+    const camStat = document.getElementById('cam-stat');
+    const startBtn = document.getElementById('startBtn');
+
+    // 1. Verify WebGL
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (gl) {
+        webglStat.textContent = "ACTIVE";
+        webglStat.classList.add('active');
+    } else {
+        webglStat.textContent = "UNSUPPORTED";
+        webglStat.classList.add('error');
+    }
+
+    // 2. Verify Camera
+    async function initCheck() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            camStat.textContent = "CONNECTED";
+            camStat.classList.add('active');
+            
+            // Enable button if WebGL is also good
+            if (gl) startBtn.disabled = false;
+
+            // Kill stream to release cam for the next page
+            stream.getTracks().forEach(track => track.stop());
+        } catch (err) {
+            camStat.textContent = "ERROR / DENIED";
+            camStat.classList.add('error');
+        }
+    }
+
+    startBtn.onclick = () => {
+        window.location.href = 'load.html';
+    };
+
+    window.onload = initCheck;
+</script>
+
+</body>
+</html>
